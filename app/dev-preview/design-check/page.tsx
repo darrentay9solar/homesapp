@@ -34,6 +34,9 @@ import { type Lang, LANG_COOKIE, translate } from "@/lib/client/i18n";
 type Screen = { name: string; path: string; kind: Kind; click?: string; opens?: boolean };
 const BASE: Screen[] = [
   { name: "Sign In", path: "/sign-in", kind: "auth" },
+  // Staff's "Sign in with Microsoft" shows once Microsoft is on in Clerk; ?microsoft=show draws it here.
+  { name: "Sign In · staff Microsoft", path: "/sign-in?microsoft=show", kind: "auth" },
+  { name: "Sign In · Microsoft email with no account", path: "/sign-in?microsoft=show&sso=no_account", kind: "auth" },
   { name: "Create Account", path: "/sign-up", kind: "auth" },
   { name: "Forgot Password", path: "/forgot-password", kind: "auth" },
   { name: "Request Access", path: "/dev-preview/onboarding", kind: "auth" },

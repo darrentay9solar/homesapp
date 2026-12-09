@@ -6,12 +6,14 @@ import MailOutlineRoundedIcon from "@mui/icons-material/MailOutlineRounded";
 import Box from "@mui/material/Box";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import { AuthAlt, AuthButton, AuthError, AuthField, AuthHeading, AuthLink, AuthShell, AuthSubtitle, Mark, OtpInput, PasswordField, ResendCode, clerkMessage, safeRedirect } from "@/components/auth";
 import { DemoPicker } from "@/components/demo-picker";
+import { MicrosoftSignIn, useMicrosoftEnabled } from "@/components/microsoft-sign-in";
 import { DEMO_SITE } from "@/lib/client/demo";
 import { T } from "@/lib/client/i18n";
+import { readSsoNote } from "@/lib/client/microsoft";
 import { codeProblem } from "@/lib/client/rules";
 
 /**
@@ -33,13 +35,26 @@ function SignInFlow() {
   const params = useSearchParams();
   const dest = safeRedirect(params.get("redirect_url"));
 
-  const [step, setStep] = useState<"start" | "code" | "app">("start");
+  // Back from Microsoft (app/sign-in/sso-callback): one more step, no account, or it didn't finish.
+  const ssoNote = readSsoNote(params.get("sso"));
+  // Staff's "Sign in with Microsoft": only once it's switched on in Clerk. In
+  // development, ?microsoft=show draws it anyway, for the design check.
+  const microsoft = useMicrosoftEnabled() || (process.env.NODE_ENV === "development" && params.get("microsoft") === "show");
+
+  // "link": the code Clerk sends before linking a Microsoft account whose email Microsoft hasn't vouched for.
+  const [step, setStep] = useState<"start" | "code" | "app" | "link">("start");
   // On the authenticator step: a backup code instead (a lost phone).
   const [backup, setBackup] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(() =>
+    ssoNote === "no_account"
+      ? T("We couldn't find an account for that Microsoft email. Ask 9 Solar Home for an invitation, or create an account below to request access.")
+      : ssoNote === "failed"
+        ? T("Signing in with Microsoft didn't finish. Try again, or sign in with your email and password.")
+        : null,
+  );
   // Pressing Sign In with a field empty says which, instead of a grey button.
   const [tried, setTried] = useState(false);
   const busy = fetchStatus === "fetching";
@@ -47,6 +62,15 @@ function SignInFlow() {
   useEffect(() => {
     if (isSignedIn) router.replace(dest);
   }, [isSignedIn, dest, router]);
+
+  // Back from Microsoft with a step still to do: carry on from where Clerk is.
+  const continued = useRef(false);
+  useEffect(() => {
+    if (ssoNote !== "continue" || continued.current || !signIn.id) return;
+    continued.current = true;
+    void finishOrContinue();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when Clerk's sign-in has loaded
+  }, [ssoNote, signIn.id]);
 
   async function finishOrContinue() {
     if (signIn.status === "complete") {
@@ -70,6 +94,15 @@ function SignInFlow() {
       setStep("code");
       return;
     }
+    // Microsoft's email matches an account but Microsoft didn't vouch for it: Clerk
+    // proves the email with a code before linking (docs: account linking).
+    if (signIn.status === "needs_first_factor" && signIn.supportedFirstFactors?.some((f) => f.strategy === "email_code")) {
+      const { error } = await signIn.emailCode.sendCode();
+      if (error) return setErr(clerkMessage(error));
+      setCode("");
+      setStep("link");
+      return;
+    }
     setErr(T("Your account needs another sign-in step we don't support yet. Contact your project manager."));
   }
 
@@ -89,6 +122,14 @@ function SignInFlow() {
     if (value.length < 6) return setErr(codeProblem(value));
     setErr(null);
     const { error } = await signIn.mfa.verifyEmailCode({ code: value });
+    if (error) return setErr(clerkMessage(error));
+    await finishOrContinue();
+  }
+
+  async function submitLinkCode(value = code) {
+    if (value.length < 6) return setErr(codeProblem(value));
+    setErr(null);
+    const { error } = await signIn.emailCode.verifyCode({ code: value });
     if (error) return setErr(clerkMessage(error));
     await finishOrContinue();
   }
@@ -134,11 +175,26 @@ function SignInFlow() {
     );
   }
 
+  if (step === "link") {
+    return (
+      <AuthShell title="Email Verification" back={() => setStep("start")}>
+        <AuthHeading>{T("Get your code")}</AuthHeading>
+        <AuthSubtitle>{T("To link your Microsoft account, enter the 6-digit code we sent to your email.")}</AuthSubtitle>
+        <OtpInput value={code} onChange={setCode} onComplete={(v) => void submitLinkCode(v)} />
+        <AuthError>{err}</AuthError>
+        <ResendCode onResend={async () => void (await signIn.emailCode.sendCode())} />
+        <AuthButton disabled={busy} onClick={() => void submitLinkCode()} sx={{ mt: 2.75 }}>
+          {busy ? T("Checking…") : T("Verify and Proceed")}
+        </AuthButton>
+      </AuthShell>
+    );
+  }
+
   if (step === "code") {
     return (
       <AuthShell title="Email Verification" back={() => setStep("start")}>
         <AuthHeading>{T("Get your code")}</AuthHeading>
-        <AuthSubtitle>{T("New device — enter the 6-digit code we sent to {email}.", { email })}</AuthSubtitle>
+        <AuthSubtitle>{email ? T("New device — enter the 6-digit code we sent to {email}.", { email }) : T("New device — enter the 6-digit code we sent to your email.")}</AuthSubtitle>
         <OtpInput value={code} onChange={setCode} onComplete={(v) => void submitCode(v)} />
         <AuthError>{err}</AuthError>
         <ResendCode onResend={async () => void (await signIn.mfa.sendEmailCode())} />
@@ -195,6 +251,7 @@ function SignInFlow() {
         <AuthError>{err}</AuthError>
         <AuthButton disabled={busy}>{busy ? T("Signing in…") : T("Sign In")}</AuthButton>
       </form>
+      {microsoft && <MicrosoftSignIn dest={dest} onError={setErr} />}
       <AuthAlt>
         {T("New here?")} <Link href="/sign-up">{T("Create an account")}</Link>
       </AuthAlt>

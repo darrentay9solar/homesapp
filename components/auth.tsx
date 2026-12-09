@@ -388,6 +388,64 @@ export function AuthButton(props: ButtonProps) {
   );
 }
 
+/**
+ * A second way in, under the main button (staff's "Sign in with Microsoft"):
+ * outlined, the same size as the main button, white outline on the desktop panel.
+ */
+export function AuthOutlineButton(props: ButtonProps) {
+  return (
+    <Button
+      fullWidth
+      size="large"
+      variant="outlined"
+      type="button"
+      {...props}
+      sx={[
+        {
+          color: "text.primary",
+          borderColor: "divider",
+          bgcolor: "background.paper",
+          gap: 0.5,
+          "&:hover": { borderColor: "text.secondary", bgcolor: "action.hover" },
+          [DESK]: {
+            color: "#fff",
+            bgcolor: "rgba(255,255,255,0.08)",
+            borderColor: "rgba(255,255,255,0.55)",
+            "&:hover": { borderColor: "#fff", bgcolor: "rgba(255,255,255,0.14)" },
+            "&.Mui-disabled": { color: "#fff", borderColor: "rgba(255,255,255,0.55)", opacity: 0.5 },
+          },
+        },
+        ...(Array.isArray(props.sx) ? props.sx : [props.sx]),
+      ]}
+    />
+  );
+}
+
+/** "──── Staff ────": a short label on a line, between two ways of signing in. */
+export function AuthDivider({ children }: { children: ReactNode }) {
+  const compact = useContext(Compact);
+  return (
+    <Stack
+      direction="row"
+      role="separator"
+      sx={{
+        alignItems: "center",
+        gap: 1.5,
+        my: 2.25,
+        fontSize: 12,
+        fontWeight: 500,
+        color: "text.secondary",
+        "&::before, &::after": { content: '""', flex: 1, borderTop: 1, borderColor: "divider" },
+        [DESK]: { fontSize: compact ? 12.5 : 13.5, my: 3, color: PANEL_TEXT, "&::before, &::after": { borderColor: "rgba(255,255,255,0.3)" } },
+      }}
+    >
+      <Box component="span" sx={{ flex: "0 1 auto", textAlign: "center", overflowWrap: "anywhere" }}>
+        {children}
+      </Box>
+    </Stack>
+  );
+}
+
 /** A problem with the form, in words. */
 export function AuthError({ children }: { children: ReactNode }) {
   if (!children) return null;

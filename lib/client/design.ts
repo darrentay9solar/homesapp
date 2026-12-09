@@ -129,4 +129,13 @@ export const DESIGN = {
     superadmin: { light: "#BE123C", dark: "#FB7185" },
     finance: { light: "#0F766E", dark: "#5EEAD4" },
   },
+
+  /**
+   * Other companies' marks, in the colours their brand rules require (never
+   * recoloured). Microsoft's four squares: top-left, top-right, bottom-left,
+   * bottom-right — on staff's "Sign in with Microsoft" button.
+   */
+  mark: {
+    microsoft: ["#F25022", "#7FBA00", "#00A4EF", "#FFB900"],
+  },
 } as const;
